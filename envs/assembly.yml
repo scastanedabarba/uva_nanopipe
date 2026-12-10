@@ -5,6 +5,7 @@ channels:
 dependencies:
   - autocycler>=0.5.0            # https://github.com/rrwick/Autocycler
   - canu>=2.3                    # https://github.com/marbl/canu
+  - dnaapler
   - flye>=2.9.6                  # https://github.com/mikolmogorov/Flye
 #  - lja>=0.2                     # https://github.com/AntonBankevich/LJA
   - metamdbg>=1.0                # https://github.com/GaetanBenoitDev/metaMDBG
