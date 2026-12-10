@@ -4,6 +4,7 @@ process SUMMARIZE_COVERAGE {
 
     input:
     path coverage_dirs
+    path prep_manifest, stageAs: "input_manifest.csv"
 
     output:
     path "summary/coverage.csv", emit: coverage_summary
@@ -35,6 +36,7 @@ process SUMMARIZE_COVERAGE {
     done
     python3 ${projectDir}/scripts/summarize/create_assembly_manifest.py \
         --coverage-dir "${file(params.outdir).toAbsolutePath()}/coverage" \
+        --prep-manifest input_manifest.csv --launch-dir "${launchDir}" \
         --coverage-summary summary/coverage.csv \
         --output summary/assembly_input.csv \
         --staged-dirs ${coverage_dirs.join(' ')}

@@ -6,11 +6,11 @@ UVA NanoPipe is a modular Oxford Nanopore bacterial genome assembly workflow. Ba
 
 | Stage | Input | Generated handoff | Other outputs |
 | --- | --- | --- | --- |
-| Basecalling (Dorado scripts) | POD5 and barcode mapping | `prep_input.csv` | FASTQs; optional `prep_input_extended.csv` |
+| Basecalling (Dorado scripts) | POD5 and barcode mapping | `prep_input.csv` | FASTQs |
 | Preparation (`--step prep`) | `Isolate,Reads` CSV (generated or user supplied) | `summary/assembly_input.csv` | `summary/coverage.csv`, `summary/read_filtering.csv`, per-isolate filtered FASTQs and genome-size estimates |
 | Assembly (`--step assembly`) | `Isolate,Reads,GenomeSize,MinReadDepth,Assemble` CSV (generated or user supplied) | none | Autocycler results; `summary/autocycler_assembly_summary.tsv`; `assembly/assembly_parameters_used.csv` |
 
-The basecalling workflow now writes `prep_input.csv` rather than the previously named `assembly_input.csv`. Its two-column manifest points to the reads produced by Dorado. Users who basecall externally can provide the same two-column CSV themselves.
+The basecalling workflow now writes `prep_input.csv` rather than the previously named `assembly_input.csv`. Its manifest includes optional paired short-read paths. External basecalling users can still supply a two-column CSV.
 
 ## Dorado basecalling and demultiplexing output (run-scoped)
 
@@ -47,7 +47,6 @@ OUTDIR/
     RUN_NAME.basecalling_summary.tsv
   versions/RUN_NAME.basecalling_demux.versions.txt
   prep_input.csv
-  prep_input_extended.csv
 ```
 
 All run-specific QC filenames have the run prefix, enabling later cross-run aggregation. Tabular QC outputs include a `run_name` field except `trim_summary.tsv` and the metric/value duplex file; those are stored in run-scoped directories and identified by filename. The combined version file in `versions/` is an exact copy of the one in `basecalling/RUN_NAME/`.
@@ -123,7 +122,7 @@ AR_093,,NA,,false
 
 All isolates remain in the manifest. Processing successes (including QC warnings) default to `true`; processing failures default to `false`. Researchers can change `Assemble` to `false` to skip an isolate, or to `true` after correcting missing inputs. For `Assemble=true`, the FASTQ path must exist, `GenomeSize` must be a positive integer (bp), and `MinReadDepth` must be a positive integer. `MinReadDepth` defaults to 25 if omitted or blank in a user-created assembly manifest; `Assemble` defaults to `true` if omitted or blank. For `Assemble=false`, other values may be blank or `NA`.
 
-**The assembly stage accepts a manually created CSV of exactly this format.** It does not require that the preparation stage was run or that QC summary files exist. Researchers entering directly at assembly are responsible for their own read QC and filtering. The supplied genome size and minimum read depth are authoritative; the pipeline does not silently replace them with previous estimates.
+**The assembly stage accepts a manually created CSV of this format, with optional short-read columns.** It does not require that the preparation stage was run or that QC summary files exist. Researchers entering directly at assembly are responsible for their own read QC and filtering. The supplied genome size and minimum read depth are authoritative; the pipeline does not silently replace them with previous estimates.
 
 ```bash
 nextflow run /home/sgj4qr/github_repos/uva_nanopipe/main.nf \
@@ -155,3 +154,17 @@ Nextflow `-resume` can reuse cached tasks when their inputs and code have not ch
 ## Development and testing
 
 Before processing a cohort, test one isolate through both stages, inspect the summary files, and verify that a manually created assembly manifest can run without any preparation directory. The code has not been end-to-end tested on SLURM as part of this update.
+
+## Optional short-read polishing and final rotation
+
+Both prep and assembly manifests accept optional `ShortReads1,ShortReads2` columns (legacy `R1,R2` also accepted). Both paths must be present or both absent; blank, NA and NONE mean absent. Use absolute paths. Prep carries the paths into the assembly manifest without trimming short reads. Example assembly input:
+
+```csv
+Isolate,Reads,GenomeSize,MinReadDepth,Assemble,ShortReads1,ShortReads2
+AR_091,/data/A.fastq.gz,5100000,25,true,/data/A_R1.fastq.gz,/data/A_R2.fastq.gz
+AR_092,/data/B.fastq.gz,4200000,25,true,,
+```
+
+After Autocycler, paired reads trigger BWA-MEM -a, Polypolish filter/polish and Pypolca --careful. All isolates then run DNAapler all. The final FASTA is `assembly/ISOLATE/ISOLATE.fasta`; native consensus, polishing outputs and DNAapler outputs remain under `assembly/ISOLATE/work/`. Temporary Polypolish SAMs are removed. The existing Autocycler summary describes the unpolished consensus.
+
+The new environment defaults to `envs/polishing.yml`; optionally create it in advance with `conda env create -p /path/to/polishing -f envs/polishing.yml` and pass `--polishing_env /path/to/polishing`. DNAapler uses default rotation behavior; circularity-aware rotation and expanded QC are deferred. Failed polishing or rotation fails the workflow rather than silently substituting an earlier FASTA. Use a fresh output directory for changed inputs to avoid stale published outputs.

@@ -9,6 +9,27 @@ include { AUTOCYCLER_FINISH } from './modules/local/autocycler_finish'
 include { SUMMARIZE_ASSEMBLIES } from './modules/local/summarize_assemblies'
 include { RECORD_ASSEMBLY_INPUT } from './modules/local/record_assembly_input'
 
+include { POLYPOLISH } from './modules/local/polypolish'
+include { PYPOLCA } from './modules/local/pypolca'
+include { FINALIZE_ASSEMBLY } from './modules/local/finalize_assembly'
+
+// Accept the previous extended manifest column names as well.
+def shortReadPair(row, isolate) {
+    def paths = [row.ShortReads1 ?: row.R1, row.ShortReads2 ?: row.R2].collect { v ->
+        def x = (v ?: '').trim()
+        x.toUpperCase() in ['', 'NA', 'NONE'] ? '' : x
+    }
+    if (paths[0].isEmpty() != paths[1].isEmpty()) error "Both short reads must be supplied for ${isolate}"
+    if (!paths[0]) return []
+    def pair = paths.collect { x ->
+        def f = file(x).toAbsolutePath().normalize()
+        if (!f.isFile() || f.size() == 0) error "Missing or empty short read for ${isolate}: ${f}"
+        f
+    }
+    if (pair[0] == pair[1]) error "Identical short-read paths for ${isolate}"
+    return pair
+}
+
 workflow {
     if (!params.input) error 'Provide --input /path/to/linelist.csv'
     if (!(params.step in ['prep', 'assembly'])) error 'Specify --step prep or --step assembly'
@@ -23,10 +44,11 @@ workflow {
             if (!reads_path) error "Missing Reads for ${isolate}"
             def reads = file(reads_path)
             if (!reads.exists() || !reads.isFile()) error "FASTQ not found for ${isolate}: ${reads}"
+            shortReadPair(row, isolate)
             tuple(isolate, reads)
         }
         COVERAGE(samples_ch)
-        SUMMARIZE_COVERAGE(COVERAGE.out.coverage_dir.collect())
+        SUMMARIZE_COVERAGE(COVERAGE.out.coverage_dir.collect(), Channel.value(input_csv))
     }
     else {
         // Assembly requires only the user-provided manifest, not preparation artifacts.
@@ -44,12 +66,12 @@ workflow {
             if (!reads.exists() || !reads.isFile()) error "FASTQ not found for ${isolate}: ${reads}"
             if (!(gs ==~ /[0-9]+/) || gs.toLong() <= 0L) error "Invalid GenomeSize for ${isolate}: ${gs}"
             if (!(depth ==~ /[0-9]+/) || depth.toInteger() <= 0) error "Invalid MinReadDepth for ${isolate}: ${depth}"
-            tuple(isolate, reads, gs.toLong(), depth.toInteger())
+            tuple(isolate, reads, gs.toLong(), depth.toInteger(), shortReadPair(row, isolate))
         }.filter { it != null }
 
         // Save an exact copy of the supplied manifest (including skipped rows).
         RECORD_ASSEMBLY_INPUT(Channel.fromPath(params.input))
-        AUTOCYCLER_SUBSAMPLE(assembly_rows)
+        AUTOCYCLER_SUBSAMPLE(assembly_rows.map { id, reads, gs, depth, pair -> tuple(id, reads, gs, depth) })
 
         assembly_jobs_ch = AUTOCYCLER_SUBSAMPLE.out.subsample_result.flatMap { isolate, subsample_dir ->
             def genome_size_file = file("${subsample_dir}/genome_size.txt")
@@ -69,6 +91,16 @@ workflow {
             .map { isolate, assembly_dirs, subsample_dir -> tuple(isolate, assembly_dirs, subsample_dir) }
         AUTOCYCLER_WEIGHT(weight_input_ch)
         AUTOCYCLER_FINISH(AUTOCYCLER_WEIGHT.out.assemblies)
+        consensus_ch = AUTOCYCLER_FINISH.out.final_dir.map { id, dir ->
+            tuple(id, dir.resolve('consensus_assembly.fasta'))
+        }
+        routes = consensus_ch.join(assembly_rows.map { id, reads, gs, depth, pair -> tuple(id, pair) }, failOnDuplicate: true, failOnMismatch: true).branch {
+            hybrid: it[2].size() == 2
+            ont: true
+        }
+        POLYPOLISH(routes.hybrid.map { id, fasta, pair -> tuple(id, fasta, pair[0], pair[1]) })
+        PYPOLCA(POLYPOLISH.out.polished.join(assembly_rows.filter { it[4].size() == 2 }.map { id, reads, gs, depth, pair -> tuple(id, pair[0], pair[1]) }, failOnDuplicate: true, failOnMismatch: true))
+        FINALIZE_ASSEMBLY(PYPOLCA.out.native_dir.map { id, dir -> tuple(id, dir.resolve("${id}_corrected.fasta")) }.mix(routes.ont.map { id, fasta, pair -> tuple(id, fasta) }))
         SUMMARIZE_ASSEMBLIES(AUTOCYCLER_FINISH.out.final_dir_for_summary.collect())
     }
 }

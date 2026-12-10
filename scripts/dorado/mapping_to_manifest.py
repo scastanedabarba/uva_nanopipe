@@ -35,10 +35,10 @@ with (out/'mapping.normalized.tsv').open('w',newline='') as fh:
  w=csv.DictWriter(fh,fieldnames=required,delimiter='\t',lineterminator='\n');w.writeheader();w.writerows(clean)
 if a.reads_dir:
  reads=Path(a.reads_dir).resolve()
- with (out/'prep_input.csv').open('w',newline='') as fh1, (out/'prep_input_extended.csv').open('w',newline='') as fh2:
-  basic=csv.writer(fh1);extended=csv.writer(fh2);basic.writerow(['Isolate','Reads']);extended.writerow(['Isolate','Reads','R1','R2'])
+ with (out/'prep_input.csv').open('w',newline='') as fh1:
+  basic=csv.writer(fh1);basic.writerow(['Isolate','Reads','ShortReads1','ShortReads2'])
   for row in clean:
    fastq=reads/(row['isolate']+'.fastq.gz')
    if a.require_reads and (not fastq.is_file() or fastq.stat().st_size==0):sys.exit(f'ERROR: missing trimmed reads for {row["isolate"]}: {fastq}')
-   basic.writerow([row['isolate'],str(fastq)]);extended.writerow([row['isolate'],str(fastq),row['r1'] or 'NA',row['r2'] or 'NA'])
+   basic.writerow([row['isolate'],str(fastq),row['r1'],row['r2']])
 print(f'Validated {len(clean)} isolates')

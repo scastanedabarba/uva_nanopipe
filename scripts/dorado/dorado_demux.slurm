@@ -116,5 +116,5 @@ cp "$RUN_DIR/basecalling/$RUN/basecalling_demux.versions.txt" "$RUN_DIR/versions
 python3 "$ROOT/scripts/dorado/run_summary.py" "$RUN" "$SUM"
 # Preserve demux summaries, logs and raw reads for inspection.
 touch "$OUT/.demux_complete"
-echo "Final FASTQs: $READS";echo "Manifest: $RUN_DIR/prep_input.csv";echo "Extended manifest: $RUN_DIR/prep_input_extended.csv"
+echo "Final FASTQs: $READS";echo "Manifest: $RUN_DIR/prep_input.csv"
 
