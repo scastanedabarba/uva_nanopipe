@@ -8,7 +8,9 @@ process AUTOCYCLER_FINISH {
     tuple val(isolate), path(assembly_fastas)
 
     output:
-    tuple val(isolate), path("${isolate}/final"), emit: final_dir
+    tuple val(isolate), path("${isolate}/work/autocycler_out"), emit: final_dir
+    path "${isolate}/work/autocycler.stdout"
+    path "${isolate}/work/autocycler.stderr"
     path "${isolate}_final", emit: final_dir_for_summary
 
     script:
@@ -20,8 +22,12 @@ process AUTOCYCLER_FINISH {
     ${projectDir}/bin/uva_nanopipe autocycler-finish \
         --isolate "${isolate}" \
         --assemblies assemblies \
-        --outdir "${isolate}/final"
+        --outdir "${isolate}/work"
 
-    cp -r "${isolate}/final" "${isolate}_final"
+    test -s "${isolate}/work/autocycler_out/consensus_assembly.fasta"
+
+    # Retain a uniquely named internal directory for SUMMARIZE_ASSEMBLIES.
+    mkdir -p "${isolate}_final"
+    cp -r "${isolate}/work/autocycler_out" "${isolate}_final/"
     """
 }
