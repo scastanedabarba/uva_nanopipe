@@ -39,9 +39,9 @@ workflow {
     if (params.step == 'prep') {
         samples_ch = Channel.fromPath(params.input).splitCsv(header: true).map { row ->
             def isolate = (row.Isolate ?: '').trim()
-            def reads_path = (row.Reads ?: '').trim()
+            def reads_path = (row.LongReads ?: '').trim()
             if (!(isolate ==~ /[A-Za-z0-9._-]+/)) error "Invalid Isolate in prep input: ${isolate}"
-            if (!reads_path) error "Missing Reads for ${isolate}"
+            if (!reads_path) error "Missing LongReads for ${isolate}"
             def reads = file(reads_path)
             if (!reads.exists() || !reads.isFile()) error "FASTQ not found for ${isolate}: ${reads}"
             shortReadPair(row, isolate)
@@ -58,10 +58,10 @@ workflow {
             def selected = (row.Assemble ?: 'true').trim().toLowerCase()
             if (!(selected in ['true', 'false'])) error "Assemble must be true/false for ${isolate}"
             if (selected == 'false') return null
-            def reads_path = (row.Reads ?: '').trim()
+            def reads_path = (row.LongReads ?: '').trim()
             def gs = (row.GenomeSize ?: '').trim()
             def depth = (row.MinReadDepth ?: '25').trim()
-            if (!reads_path) error "Missing Reads for selected isolate ${isolate}"
+            if (!reads_path) error "Missing LongReads for selected isolate ${isolate}"
             def reads = file(reads_path)
             if (!reads.exists() || !reads.isFile()) error "FASTQ not found for ${isolate}: ${reads}"
             if (!(gs ==~ /[0-9]+/) || gs.toLong() <= 0L) error "Invalid GenomeSize for ${isolate}: ${gs}"

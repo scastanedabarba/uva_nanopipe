@@ -2,7 +2,7 @@ process AUTOCYCLER_SUBSAMPLE {
 
     tag "${isolate}"
 
-    conda "/scratch/sgj4qr/pgcoe_nanopore/autocycler"
+    conda params.assembly_env
 
     input:
     tuple val(isolate),

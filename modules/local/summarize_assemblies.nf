@@ -3,7 +3,7 @@ process SUMMARIZE_ASSEMBLIES {
 
     tag "assembly_summary"
 
-    conda "/scratch/sgj4qr/pgcoe_nanopore/autocycler"
+    conda params.assembly_env
 
     input:
     path final_dirs

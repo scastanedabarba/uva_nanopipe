@@ -2,7 +2,7 @@ process AUTOCYCLER_WEIGHT {
 
     tag "${isolate}"
 
-    conda "/scratch/sgj4qr/pgcoe_nanopore/autocycler"
+    conda params.assembly_env
 
     input:
     tuple val(isolate), path(assembly_dirs), path(subsample_dir)

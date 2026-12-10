@@ -2,7 +2,7 @@ process COVERAGE {
 
     tag "${isolate}"
 
-    conda "${projectDir}/envs/coverage.yml"
+    conda params.coverage_env
 
     input:
     tuple val(isolate), path(reads)

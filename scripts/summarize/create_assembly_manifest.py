@@ -30,7 +30,7 @@ seen = set()
 staged = {d.name: d for d in (Path(x) for x in a.staged_dirs)}
 with open(a.output, 'w', newline='') as fh:
     writer = csv.writer(fh)
-    writer.writerow(['Isolate', 'Reads', 'GenomeSize', 'MinReadDepth', 'Assemble', 'ShortReads1', 'ShortReads2'])
+    writer.writerow(['Isolate', 'LongReads', 'ShortReads1', 'ShortReads2', 'GenomeSize', 'MinReadDepth', 'Assemble'])
     for row in rows:
         isolate = row['isolate'].strip()
         if isolate in seen:
@@ -49,6 +49,6 @@ with open(a.output, 'w', newline='') as fh:
         if not staged_reads.is_file() or staged_reads.stat().st_size == 0:
             valid = False
         writer.writerow([isolate, str(reads) if staged_reads.is_file() else '',
-                         size if size.isdigit() and int(size)>0 else 'NA',
+                         *prep[isolate], size if size.isdigit() and int(size)>0 else 'NA',
                          depth if depth.isdigit() and int(depth)>0 else '',
-                         'true' if valid else 'false', *prep[isolate]])
+                         'true' if valid else 'false'])

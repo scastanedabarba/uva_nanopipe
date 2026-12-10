@@ -1,6 +1,7 @@
 process SUMMARIZE_COVERAGE {
 
     tag "coverage_summary"
+    conda params.coverage_env
 
     input:
     path coverage_dirs

@@ -2,7 +2,7 @@ process AUTOCYCLER_ASSEMBLE {
 
     tag "${isolate}_${assembler}_${sample_id}"
 
-    conda "/scratch/sgj4qr/pgcoe_nanopore/autocycler"
+    conda params.assembly_env
 
     input:
     tuple val(isolate), val(assembler), val(sample_id), path(reads), path(genome_size_file)

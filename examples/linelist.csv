@@ -1,0 +1,3 @@
+Isolate,LongReads,ShortReads1,ShortReads2
+Isolate_A,/data/A.fastq.gz,NA,NA
+Isolate_B,/data/B.fastq.gz,/data/B_R1.fastq.gz,/data/B_R2.fastq.gz
