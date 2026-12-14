@@ -10,6 +10,7 @@ process RECORD_ASSEMBLY_INPUT {
 
     script:
     """
+    source "${projectDir}/scripts/provenance/task_audit.sh"
     cp "${manifest}" assembly_parameters_used.csv
     """
 }

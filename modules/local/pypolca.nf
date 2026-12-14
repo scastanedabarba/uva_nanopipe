@@ -9,6 +9,7 @@ process PYPOLCA {
     path "${isolate}/work/polishing/pypolca.stderr"
     script:
     """
+    source "${projectDir}/scripts/provenance/task_audit.sh"
     bash "${projectDir}/scripts/polishing/pypolca.sh" "${assembly}" "${r1}" "${r2}" "${isolate}/work/polishing/pypolca" ${task.cpus} "${isolate}"
     """
 }

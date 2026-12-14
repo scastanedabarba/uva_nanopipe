@@ -1,21 +1,22 @@
-process COVERAGE {
+process PREP {
 
     tag "${isolate}"
 
-    conda params.coverage_env
+    conda params.prep_env
 
     input:
     tuple val(isolate), path(reads)
 
     output:
-    path "${isolate}", emit: coverage_dir
+    path "${isolate}", emit: prep_dir
 
     path "${isolate}/coverage.csv", emit: coverage_csv
     path "${isolate}/read_filtering.csv", emit: filtering_csv
 
     script:
     """
-    ${projectDir}/bin/uva_nanopipe coverage \
+    source "${projectDir}/scripts/provenance/task_audit.sh"
+    ${projectDir}/bin/uva_nanopipe prep \
         --isolate ${isolate} \
         --reads ${reads} \
         --outdir ${isolate} \

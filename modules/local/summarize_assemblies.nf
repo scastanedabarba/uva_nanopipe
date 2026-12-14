@@ -13,6 +13,7 @@ process SUMMARIZE_ASSEMBLIES {
 
     script:
     """
+    source "${projectDir}/scripts/provenance/task_audit.sh"
     ${projectDir}/bin/uva_nanopipe summarize-assemblies \
         --outdir . \
         --autocycler-dirs ${final_dirs.join('/autocycler_out ')}/autocycler_out

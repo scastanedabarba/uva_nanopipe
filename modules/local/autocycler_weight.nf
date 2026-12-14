@@ -12,6 +12,7 @@ process AUTOCYCLER_WEIGHT {
 
     script:
     """
+    source "${projectDir}/scripts/provenance/task_audit.sh"
     ${projectDir}/bin/uva_nanopipe autocycler-weight \
         --isolate ${isolate} \
         --assemblies-in ${assembly_dirs.join(' ')} \

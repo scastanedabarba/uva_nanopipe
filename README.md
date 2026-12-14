@@ -27,7 +27,7 @@ Review the generated files before assembly:
 
 ```text
 nanopore_run/
-├── coverage/
+├── prep/
 │   ├── AR_091/
 │   │   ├── trimmed_reads/AR_091.trimmed.fastq.gz
 │   │   ├── genome_size/genome_size.txt
@@ -80,7 +80,7 @@ nextflow run /home/sgj4qr/github_repos/uva_nanopipe/main.nf \
   --outdir /scratch/sgj4qr/nanopore_run
 ```
 
-The original input manifest (including skipped rows) is copied to `assembly/assembly_parameters_used.csv` at execution. Keep the input CSV and run directory for reproducibility; a subsequent run into the same output directory can overwrite this record, so use separate output directories for distinct runs.
+The original input manifest (including skipped rows) is copied to `assembly/assembly_parameters_used.csv` at execution. This convenience copy may be overwritten; the execution-specific provenance input snapshot is retained separately. Use separate output directories for distinct scientific runs.
 
 ### Existing Autocycler behavior
 
@@ -88,13 +88,13 @@ Assembly still runs `autocycler subsample`, four subsamples (`sample_01` through
 
 ## Execution environments
 
-Use `-profile local,conda` or `-profile slurm,conda`. Nextflow automatically creates environments from `envs/coverage.yml`, `envs/assembly.yml`, and `envs/polishing.yml`. Conda must be available to Nextflow on the launch host. Set `NXF_CONDA_CACHEDIR` to a shared writable directory for reusable environments. Optional overrides: `--coverage_env`, `--assembly_env`, `--polishing_env`. SLURM users must supply site-specific configuration; `config/uva.config` is an example for Rivanna. Singularity support is deferred. Supply `--plassembler_db` explicitly when Plassembler is selected.
+Use `-profile local,conda` or `-profile slurm,conda`. Nextflow automatically creates environments from `envs/prep.yml`, `envs/assembly.yml`, and `envs/polishing.yml`. Mamba, Conda and Python 3 must be available on the launch host. Mamba creates environments by default, with a three-hour creation timeout. Set `NXF_CONDA_CACHEDIR` to a shared writable directory for reusable environments. Optional overrides: `--prep_env`, `--assembly_env`, `--polishing_env`. SLURM users must supply site-specific configuration; `config/uva.config` is an example for Rivanna. Singularity support is deferred. Supply `--plassembler_db` explicitly when Plassembler is selected.
 
 Nextflow `-resume` can reuse cached tasks when their inputs and code have not changed. Moving from preparation to assembly does **not** require `-resume`; the stages are separate invocations with explicit manifests.
 
 ## Development and testing
 
-Before processing a cohort, test one isolate through both stages, inspect the summary files, and verify that a manually created assembly manifest can run without any preparation directory. The code has not been end-to-end tested on SLURM as part of this update.
+Before processing a cohort, test one isolate through both stages, inspect the summary files, and verify that a manually created assembly manifest can run without any preparation directory. The provenance update has not been end-to-end tested on SLURM.
 
 ## Optional short-read polishing and final rotation
 
@@ -108,6 +108,36 @@ AR_092,/data/B.fastq.gz,,,4200000,25,true
 
 After Autocycler, paired reads trigger BWA-MEM -a, Polypolish filter/polish and Pypolca --careful. All isolates then run DNAapler all. The final FASTA is `assembly/ISOLATE/ISOLATE.fasta`; native consensus, polishing outputs and DNAapler outputs remain under `assembly/ISOLATE/work/`. Temporary Polypolish SAMs are removed. The existing Autocycler summary describes the unpolished consensus.
 
-The new environment defaults to `envs/polishing.yml`; optionally create it in advance with `conda env create -p /path/to/polishing -f envs/polishing.yml` and pass `--polishing_env /path/to/polishing`. DNAapler uses default rotation behavior; circularity-aware rotation and expanded QC are deferred. Failed polishing or rotation fails the workflow rather than silently substituting an earlier FASTA. Use a fresh output directory for changed inputs to avoid stale published outputs.
+The new environment defaults to `envs/polishing.yml`; optionally create it in advance with `mamba env create -p /path/to/polishing -f envs/polishing.yml` and pass `--polishing_env /path/to/polishing`. DNAapler uses default rotation behavior; circularity-aware rotation and expanded QC are deferred. Failed polishing or rotation fails the workflow rather than silently substituting an earlier FASTA. Use a fresh output directory for changed inputs to avoid stale published outputs.
 
-Legacy Dorado scripts remain in the repository for migration only; they are not part of the supported input workflow and their manifests use the old schema.
+Legacy basecalling and demultiplexing files have been removed.
+
+## Output layout and automatic provenance
+
+By default `--outdir .` publishes `prep/`, `assembly/`, and `summary/` directly in the launch directory. An explicit `--outdir` remains supported. `coverage.csv` retains its name and meaning. Old coverage output directories are not migrated; regenerate the prep manifest or supply an existing valid assembly manifest. The renamed `--prep_env` replaces `--coverage_env`.
+
+Every invocation creates an execution ID and archives records under `summary/provenance/<step>/<execution-id>/`:
+
+- `input.csv`: exact input manifest snapshot, including excluded rows.
+- `run.json`: pipeline VERSION, source baseline, Git state if available, Nextflow version, invocation, effective parameters, execution status and timestamps.
+- `source_sha256.tsv`: source file digests collected at completion. Do not edit the repository during execution.
+- `trace.tsv`, `task_evidence.tsv`: task outcomes, cache status and work directories.
+- `software_versions.tsv`, `environments/`: actual Conda package records from task environments, deduplicated by inventory; explicit specifications when all package URLs are available. Non-Conda tools are not inventoried.
+- `isolate_provenance.tsv`: normalized input paths, requested parameters and task-derived polishing/rotation outcomes. `NOT_RECORDED` means no matching task evidence, not success. For assembly-only input, LongReads is the actual supplied assembly input, not an inferred original raw FASTQ.
+- `tasks/`: Nextflow task scripts, stderr and expanded Bash command traces, including wrapper scripts. Internal subprocesses of compiled tools are not traced; native tool logs remain in the scientific outputs. Commands and paths may contain sensitive information; protect the run directory accordingly.
+
+Nextflow trace, report and timeline are enabled automatically under `logs/<step>/<execution-id>/`. The main Nextflow launcher log is still controlled by `nextflow -log` (default `.nextflow.log`); use a distinct filename for each invocation if retaining it. Keep the Nextflow work directory until provenance collection finishes. Cached tasks reuse their original command and environment evidence; older caches without evidence are explicitly marked. Hard termination can prevent completion-time collection. The collector reports missing trace or collection errors in the Nextflow log.
+
+Example from a dedicated run directory (after loading Nextflow and Miniforge on Rivanna):
+
+```bash
+export NXF_CONDA_CACHEDIR="$PWD/conda"
+mkdir -p logs
+nextflow -log "logs/prep_$(date +%Y%m%d_%H%M%S).log" run /path/to/uva_nanopipe/main.nf \
+  -ansi-log false -profile slurm,conda -c /path/to/uva_nanopipe/config/uva.config \
+  --step prep --input "$PWD/linelist.csv"
+# Review summary/assembly_input.csv before proceeding.
+nextflow -log "logs/assembly_$(date +%Y%m%d_%H%M%S).log" run /path/to/uva_nanopipe/main.nf \
+  -ansi-log false -profile slurm,conda -c /path/to/uva_nanopipe/config/uva.config \
+  --step assembly --input "$PWD/summary/assembly_input.csv" --plassembler_db /path/to/plassembler_db
+```

@@ -12,6 +12,7 @@ process AUTOCYCLER_ASSEMBLE {
 
     script:
     """
+    source "${projectDir}/scripts/provenance/task_audit.sh"
     ${projectDir}/bin/uva_nanopipe autocycler-assemble-one \
         --isolate ${isolate} \
         --assembler ${assembler} \

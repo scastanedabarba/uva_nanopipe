@@ -1,7 +1,7 @@
 nextflow.enable.dsl=2
 
-include { COVERAGE } from './modules/local/coverage'
-include { SUMMARIZE_COVERAGE } from './modules/local/summarize_coverage'
+include { PREP } from './modules/local/prep'
+include { SUMMARIZE_PREP } from './modules/local/summarize_prep'
 include { AUTOCYCLER_SUBSAMPLE } from './modules/local/autocycler_subsample'
 include { AUTOCYCLER_ASSEMBLE } from './modules/local/autocycler_assemble'
 include { AUTOCYCLER_WEIGHT } from './modules/local/autocycler_weight'
@@ -35,26 +35,30 @@ workflow {
     if (!(params.step in ['prep', 'assembly'])) error 'Specify --step prep or --step assembly'
     def input_csv = file(params.input)
     if (!input_csv.exists()) error "Input manifest does not exist: ${input_csv}"
+    def audit = file("${params.outdir}/summary/provenance/${params.step}/${params.audit_id}").toAbsolutePath()
+    java.nio.file.Files.createDirectories(audit)
+    java.nio.file.Files.copy(input_csv.toAbsolutePath(), audit.resolve('input.csv'), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+
 
     if (params.step == 'prep') {
         samples_ch = Channel.fromPath(params.input).splitCsv(header: true).map { row ->
             def isolate = (row.Isolate ?: '').trim()
             def reads_path = (row.LongReads ?: '').trim()
-            if (!(isolate ==~ /[A-Za-z0-9._-]+/)) error "Invalid Isolate in prep input: ${isolate}"
+            if ((isolate in ['.', '..']) || !(isolate ==~ /[A-Za-z0-9._-]+/)) error "Invalid Isolate in prep input: ${isolate}"
             if (!reads_path) error "Missing LongReads for ${isolate}"
             def reads = file(reads_path)
             if (!reads.exists() || !reads.isFile()) error "FASTQ not found for ${isolate}: ${reads}"
             shortReadPair(row, isolate)
             tuple(isolate, reads)
         }
-        COVERAGE(samples_ch)
-        SUMMARIZE_COVERAGE(COVERAGE.out.coverage_dir.collect(), Channel.value(input_csv))
+        PREP(samples_ch)
+        SUMMARIZE_PREP(PREP.out.prep_dir.collect(), Channel.value(input_csv))
     }
     else {
         // Assembly requires only the user-provided manifest, not preparation artifacts.
         def assembly_rows = Channel.fromPath(params.input).splitCsv(header: true).map { row ->
             def isolate = (row.Isolate ?: '').trim()
-            if (!(isolate ==~ /[A-Za-z0-9._-]+/)) error "Invalid Isolate in assembly input: ${isolate}"
+            if ((isolate in ['.', '..']) || !(isolate ==~ /[A-Za-z0-9._-]+/)) error "Invalid Isolate in assembly input: ${isolate}"
             def selected = (row.Assemble ?: 'true').trim().toLowerCase()
             if (!(selected in ['true', 'false'])) error "Assemble must be true/false for ${isolate}"
             if (selected == 'false') return null
@@ -103,4 +107,24 @@ workflow {
         FINALIZE_ASSEMBLY(PYPOLCA.out.native_dir.map { id, dir -> tuple(id, dir.resolve("${id}_corrected.fasta")) }.mix(routes.ont.map { id, fasta, pair -> tuple(id, fasta) }))
         SUMMARIZE_ASSEMBLIES(AUTOCYCLER_FINISH.out.final_dir_for_summary.collect())
     }
+}
+
+// Run-level audit records are independent of published scientific outputs.
+workflow.onComplete {
+    def audit = file("${params.outdir}/summary/provenance/${params.step}/${params.audit_id}").toAbsolutePath()
+    java.nio.file.Files.createDirectories(audit)
+    def metadata = [pipeline: 'UVA NanoPipe', version: file("${projectDir}/VERSION").text.trim(),
+        source_baseline: '5a86f5c8bcef9dc67bd8a48cb8b974d2ee7d7509',
+        nextflow: nextflow.version.toString(), run_name: workflow.runName,
+        session_id: workflow.sessionId.toString(), profile: workflow.profile,
+        start: workflow.start.toString(), end: workflow.complete.toString(),
+        success: workflow.success, exit_status: workflow.exitStatus,
+        command: workflow.commandLine, launch_dir: launchDir.toString(),
+        parameters: params.collectEntries { k, v -> [(k): v] }]
+    audit.resolve('run.json').text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(metadata))
+    def trace = file("${params.outdir}/logs/${params.step}/${params.audit_id}/trace.tsv").toAbsolutePath()
+    def cmd = ['python3', "${projectDir}/scripts/provenance/collect.py".toString(), audit.toString(), trace.toString(), projectDir.toString()]
+    def proc = new ProcessBuilder(cmd).redirectErrorStream(true).start()
+    def message = proc.inputStream.text
+    if (proc.waitFor() != 0) log.error("Provenance collection failed: ${message}")
 }

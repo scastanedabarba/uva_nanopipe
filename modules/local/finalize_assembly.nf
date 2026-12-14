@@ -10,6 +10,7 @@ process FINALIZE_ASSEMBLY {
     tuple val(isolate), path("${isolate}/${isolate}.fasta"), emit: final_fasta
     script:
     """
+    source "${projectDir}/scripts/provenance/task_audit.sh"
     bash "${projectDir}/scripts/polishing/finalize_assembly.sh" "${assembly}" "${isolate}/work/dnaapler" ${task.cpus} "${isolate}" "${isolate}/${isolate}.fasta"
     """
 }

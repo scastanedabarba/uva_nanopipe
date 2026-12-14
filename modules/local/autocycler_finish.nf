@@ -15,6 +15,7 @@ process AUTOCYCLER_FINISH {
 
     script:
     """
+    source "${projectDir}/scripts/provenance/task_audit.sh"
     mkdir -p assemblies
 
     cp ${assembly_fastas.join(' ')} assemblies/

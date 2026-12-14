@@ -7,13 +7,9 @@ REPO_DIR="$( dirname "$SCRIPT_DIR" )"
 cmd="${1:-}"
 
 case "$cmd" in
-    coverage)
+    prep)
         shift
-        "${REPO_DIR}/scripts/coverage/calculate_coverage.sh" "$@"
-        ;;
-    assembly)
-        shift
-        "${REPO_DIR}/scripts/assembly/run_autocycler.sh" "$@"
+        "${REPO_DIR}/scripts/prep/calculate_coverage.sh" "$@"
         ;;
     summarize)
         shift
@@ -46,9 +42,8 @@ case "$cmd" in
 
     *)
         echo "Usage:"
-        echo "  uva_nanopipe coverage [args]"
+        echo "  uva_nanopipe prep [args]"
         echo "  uva_nanopipe summarize [args]"
-        echo "  uva_nanopipe assembly [args]"
         echo "  uva_nanopipe autocycler-subsample [args]"
         echo "  uva_nanopipe autocycler-assemble-one [args]"
         echo "  uva_nanopipe autocycler-weight [args]"

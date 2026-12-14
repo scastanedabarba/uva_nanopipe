@@ -17,6 +17,7 @@ process AUTOCYCLER_SUBSAMPLE {
 
     script:
     """
+    source "${projectDir}/scripts/provenance/task_audit.sh"
     printf "%s\n" "${genome_size}" > genome_size.txt
 
     ${projectDir}/bin/uva_nanopipe autocycler-subsample \

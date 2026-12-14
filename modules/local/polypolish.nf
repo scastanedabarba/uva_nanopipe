@@ -8,6 +8,7 @@ process POLYPOLISH {
     path "${isolate}/work/polishing/polypolish/polypolish.stderr"
     script:
     """
+    source "${projectDir}/scripts/provenance/task_audit.sh"
     bash "${projectDir}/scripts/polishing/polypolish.sh" "${assembly}" "${r1}" "${r2}" "${isolate}/work/polishing/polypolish" ${task.cpus}
     """
 }

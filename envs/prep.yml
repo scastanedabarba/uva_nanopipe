@@ -1,4 +1,4 @@
-name: uva_nanopipe_coverage
+name: uva_nanopipe_prep
 channels:
   - conda-forge
   - bioconda

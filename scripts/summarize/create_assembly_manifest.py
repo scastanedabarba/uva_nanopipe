@@ -5,14 +5,14 @@ import csv
 from pathlib import Path
 
 p = argparse.ArgumentParser()
-p.add_argument('--coverage-dir', required=True)
+p.add_argument('--prep-dir', required=True)
 p.add_argument('--coverage-summary', required=True)
 p.add_argument('--prep-manifest', required=True)
 p.add_argument('--launch-dir', default='.')
 p.add_argument('--output', required=True)
 p.add_argument('--staged-dirs', nargs='*', default=[])
 a = p.parse_args()
-root = Path(a.coverage_dir).expanduser().resolve()
+root = Path(a.prep_dir).expanduser().resolve()
 with open(a.coverage_summary, newline='') as fh:
     rows = list(csv.DictReader(fh))
 with open(a.prep_manifest, newline='') as fh:
