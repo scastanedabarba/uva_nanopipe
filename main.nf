@@ -31,6 +31,7 @@ def shortReadPair(row, isolate) {
 }
 
 workflow {
+    main:
     if (!params.input) error 'Provide --input /path/to/linelist.csv'
     if (!(params.step in ['prep', 'assembly'])) error 'Specify --step prep or --step assembly'
     def input_csv = file(params.input)
@@ -107,24 +108,46 @@ workflow {
         FINALIZE_ASSEMBLY(PYPOLCA.out.native_dir.map { id, dir -> tuple(id, dir.resolve("${id}_corrected.fasta")) }.mix(routes.ont.map { id, fasta, pair -> tuple(id, fasta) }))
         SUMMARIZE_ASSEMBLIES(AUTOCYCLER_FINISH.out.final_dir_for_summary.collect())
     }
-}
 
-// Run-level audit records are independent of published scientific outputs.
-workflow.onComplete {
-    def audit = file("${params.outdir}/summary/provenance/${params.step}/${params.audit_id}").toAbsolutePath()
+    onComplete:
+    // Run-level audit records are independent of published scientific outputs.
     java.nio.file.Files.createDirectories(audit)
-    def metadata = [pipeline: 'UVA NanoPipe', version: file("${projectDir}/VERSION").text.trim(),
+
+    def metadata = [
+        pipeline: 'UVA NanoPipe',
+        version: file("${projectDir}/VERSION").text.trim(),
         source_baseline: '5a86f5c8bcef9dc67bd8a48cb8b974d2ee7d7509',
-        nextflow: nextflow.version.toString(), run_name: workflow.runName,
-        session_id: workflow.sessionId.toString(), profile: workflow.profile,
-        start: workflow.start.toString(), end: workflow.complete.toString(),
-        success: workflow.success, exit_status: workflow.exitStatus,
-        command: workflow.commandLine, launch_dir: launchDir.toString(),
-        parameters: params.collectEntries { k, v -> [(k): v] }]
-    audit.resolve('run.json').text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(metadata))
+        nextflow: nextflow.version.toString(),
+        run_name: workflow.runName,
+        session_id: workflow.sessionId.toString(),
+        profile: workflow.profile,
+        start: workflow.start.toString(),
+        end: workflow.complete.toString(),
+        success: workflow.success,
+        exit_status: workflow.exitStatus,
+        command: workflow.commandLine,
+        launch_dir: launchDir.toString(),
+        parameters: params.collectEntries { k, v -> [(k): v] }
+    ]
+
+    audit.resolve('run.json').text = groovy.json.JsonOutput.prettyPrint(
+        groovy.json.JsonOutput.toJson(metadata)
+    )
+
     def trace = file("${params.outdir}/logs/${params.step}/${params.audit_id}/trace.tsv").toAbsolutePath()
-    def cmd = ['python3', "${projectDir}/scripts/provenance/collect.py".toString(), audit.toString(), trace.toString(), projectDir.toString()]
+
+    def cmd = [
+        'python3',
+        "${projectDir}/scripts/provenance/collect.py".toString(),
+        audit.toString(),
+        trace.toString(),
+        projectDir.toString()
+    ]
+
     def proc = new ProcessBuilder(cmd).redirectErrorStream(true).start()
     def message = proc.inputStream.text
-    if (proc.waitFor() != 0) log.error("Provenance collection failed: ${message}")
+
+    if (proc.waitFor() != 0) {
+        log.error("Provenance collection failed: ${message}")
+    }
 }
